@@ -1,0 +1,8 @@
+"0","#| label: Modeling Data set "
+"0","#| echo: FALSE "
+"0",""
+"0","model_sb <- sandbar |>"
+"0","  mutate("
+"0","    SharkGroup = ifelse(SharkID == ""SB3"", ""SB3"", ""Other"")"
+"0","  )"
+"0",""

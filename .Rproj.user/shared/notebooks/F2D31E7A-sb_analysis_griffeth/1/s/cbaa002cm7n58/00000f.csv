@@ -1,0 +1,4 @@
+"0","#| label: behavior table "
+"0","#| echo: FALSE "
+"0",""
+"0","kable(behavior_counts, caption = ""Behaviors Observed"")"

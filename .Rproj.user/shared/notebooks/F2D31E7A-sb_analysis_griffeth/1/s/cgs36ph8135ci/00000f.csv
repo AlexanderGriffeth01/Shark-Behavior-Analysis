@@ -1,0 +1,5 @@
+"0","#| label: reading data "
+"0","#| echo: FALSE"
+"0",""
+"0","sb <- read_excel(""sb_raw.xlsx"")"
+"0",""

@@ -1,0 +1,248 @@
+# Author: Alexander Griffeth
+# Date: 2025-12-10
+# Purpose: HW15_ModelPart03
+# ------------------------------------------------------------------------------
+# Loading Packages 
+# ------------------------------------------------------------------------------
+library(tidyverse) 
+library(Sleuth3) 
+# ------------------------------------------------------------------------------
+# Question 1 
+# ------------------------------------------------------------------------------
+
+ex2223_plot <- ggplot(ex2223, aes(x = Temp, 
+                                  y = Incidents)) + 
+  geom_point() 
+
+ex2223_model <- glm(Incidents ~ Temp, 
+                    data = ex2223, 
+                    family = "poisson")
+
+nd <- data.frame(
+  Temp = seq(50, 81, by = 1)
+)
+
+ex2223_predictions <- bind_cols(
+  nd, 
+  
+  predict(ex2223_model, 
+          newdata = nd, 
+          se.fit = TRUE) |>
+    
+    as.data.frame() |>
+    
+    mutate(
+      lwr = fit - qnorm(0.975) * se.fit,
+      upr = fit + qnorm(0.975) * se.fit,
+      
+      Incidents = exp(fit), 
+      lwr     = exp(lwr),
+      upr     = exp(upr) ) |> 
+    
+    select(
+      Incidents, 
+      lwr, 
+      upr
+    )
+)
+
+ex2223_prediction_plot <- ex2223_plot + 
+  geom_ribbon(
+    data = ex2223_predictions,
+    mapping = aes(
+      ymin = lwr,
+      ymax = upr
+    ),
+    alpha = 0.2
+  ) +
+  geom_line(
+    data = ex2223_predictions,
+    color = "blue"
+  )  
+  
+ex2223_plot_geom_smooth <- ex2223_plot +
+  geom_smooth(
+    method = "glm",
+    method.args = list(family = "poisson")
+  )
+
+# ------------------------------------------------------------------------------
+# Question 2
+# ------------------------------------------------------------------------------
+
+ex2222_plot <- ggplot(ex2222, aes(x = Word, 
+                                  y = Count, 
+                                  color = Book, 
+                                  shape = Book)) + 
+  geom_point() 
+
+ex2222_main_effect_model <- glm(Count ~ Word + Book, 
+                                data = ex2222, 
+                                family = "poisson")
+
+nd <- ex2222 |> 
+  select(Word, Book) |> 
+  unique()
+
+ex2222_main_effect_predictions <- bind_cols(
+  nd, 
+  predict(ex2222_main_effect_model, 
+          newdata = nd, 
+          se.fit = TRUE) |> 
+    as.data.frame() |> 
+    
+    mutate(
+      lwr = fit - qnorm(0.975) * se.fit,
+      upr = fit + qnorm(0.975) * se.fit,
+      
+      Count = exp(fit),
+      lwr    = exp(lwr),
+      upr    = exp(upr)
+    ) |> 
+    
+    select(
+      Count, 
+      lwr, 
+      upr
+    )
+    
+)
+
+ex2222_main_effect_prediction_plot <- ex2222_plot + 
+  geom_pointrange(
+    data = ex2222_main_effect_predictions,
+    mapping = aes(
+      ymin = lwr,
+      ymax = upr
+  ),
+  position = position_dodge(width = 0.5)
+) 
+
+ex2222_interaction_model <- glm(Count ~ Word * Book, 
+                                data = ex2222, 
+                                family = "poisson")
+
+ex2222_interaction_predictions <- bind_cols(
+  nd, 
+  predict(ex2222_interaction_model, 
+          newdata = nd, 
+          se.fit = TRUE) |> 
+    as.data.frame() |> 
+    
+    mutate(
+      lwr = fit - qnorm(0.975) * se.fit,
+      upr = fit + qnorm(0.975) * se.fit,
+      
+      Count = exp(fit),
+      lwr    = exp(lwr),
+      upr    = exp(upr)
+    ) |>
+    
+    select(
+      Count
+    )
+  
+)
+
+ex2222_interaction_prediction_plot <- ex2222_plot + 
+  geom_point(
+    data = ex2222_interaction_predictions,
+    mapping = aes(
+      x = Word,
+      y = Count, 
+      color = Book
+  ),
+  position = position_dodge(width = 0.5)
+) 
+
+# ------------------------------------------------------------------------------
+# Question 3
+# ------------------------------------------------------------------------------
+
+ex2223_binary <- transform(
+  ex2223,
+  Incident = ifelse(Incidents > 0, 1, 0)
+)
+
+ex2223_binary_plot <- ggplot(ex2223_binary, aes(x = Temp, 
+                                                y = Incident)) + 
+  geom_jitter(
+    height = 0.5
+  )
+
+ex2223_logistic_model <- glm(Incident ~ Temp, 
+                            data = ex2223_binary, 
+                            family = "binomial") 
+
+nd <- data.frame(
+  Temp = seq(50, 81, by = 1)
+)
+
+expit <- function(x) {
+  1 / (1 + exp(-x))
+}
+
+ex2223_logistic_predictions <- bind_cols(
+  nd, 
+  
+  predict(ex2223_logistic_model, 
+          newdata = nd, 
+          se.fit = TRUE) |>
+    
+    as.data.frame() |>
+    
+    mutate(
+      lwr = fit - qnorm(0.975) * se.fit,
+      upr = fit + qnorm(0.975) * se.fit,
+      
+      Incident = expit(fit), 
+      lwr     = expit(lwr),
+      upr     = expit(upr) 
+    ) |>
+    select(
+      Incident, 
+      lwr, 
+      upr
+    )
+  )
+
+ex2223_logistic_prediction_plot <- ex2223_binary_plot + 
+  geom_ribbon(
+    data = ex2223_logistic_predictions,
+    mapping = aes(
+      ymin = lwr,
+      ymax = upr
+    ),
+    alpha = 0.2
+  ) +
+  geom_line(
+    data = ex2223_logistic_predictions,
+    color = "blue"
+  ) 
+
+ex2223_logistic_plot_geom_smooth <- ex2223_binary_plot + 
+  geom_smooth(
+    method      = 'glm', 
+    method.args = list(family = 'binomial'))
+
+# ------------------------------------------------------------------------------
+# Question 4
+# ------------------------------------------------------------------------------
+
+case1802_model <- glm(cbind(Cold, NoCold) ~ Treatment, 
+                      data = case1802, 
+                      family = "binomial")
+
+# ------------------------------------------------------------------------------
+# Question 5
+# ------------------------------------------------------------------------------
+
+ex2119_model <- glm(cbind(Cancer, NoCancer) ~ Lactate + Study, 
+                    data = ex2119, 
+                    family = "binomial")
+
+ex2119_odds_ratio <- exp(coef(ex2119_model)["Lactateyes"])
+
+ex2119_odds_ratio_ci <- exp(confint(ex2119_model)["Lactateyes", ])
+
+ex2119_cancer_breastfeed_effect <- "Yes"

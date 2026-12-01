@@ -1,0 +1,8 @@
+"0","#| label: Behavior Chart "
+"0","#| echo: FALSE"
+"0",""
+"0","behavior_counts <- sandbar |>"
+"0","  group_by(Behavior) |>"
+"0","  summarise(count = n()) |>"
+"0","  arrange(desc(count))"
+"0",""

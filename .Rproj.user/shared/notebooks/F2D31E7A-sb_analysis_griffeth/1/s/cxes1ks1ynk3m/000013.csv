@@ -1,0 +1,6 @@
+"0","#| label: observations by month table "
+"0","#| echo: FALSE"
+"0","#| warning: FALSE"
+"0","#| message: FALSE"
+"0",""
+"0","kable(obs_by_month, caption = ""Unique Observation Sessions by Month"")"

@@ -1,0 +1,6 @@
+"0","#| label: exhibit image for graphs "
+"0","#| echo: FALSE "
+"0",""
+"0","exhibit_img <- readJPEG(""IMG_0030.jpg"")"
+"0","exhibit_grob <- rasterGrob(exhibit_img, width = unit(1, ""npc""), height = unit(1, ""npc""))"
+"0",""

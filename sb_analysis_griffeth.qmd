@@ -1,0 +1,684 @@
+---
+title: "Behavioral Comparison of SB3 and Other Sandbar Sharks Across Feeding Phases"
+author: "Alexander Griffeth"
+format: pdf
+editor: visual
+---
+
+```{r}
+#| label: Packages
+#| include: FALSE
+#| echo: FALSE
+
+library(tidyverse) 
+library(randomForest)
+library(ISLR2)
+library(tree)
+library(class)
+library(ROCR)
+library(caret) 
+library(pls) 
+library(Sleuth3) 
+library(readxl) 
+library(dplyr)
+library(lubridate) 
+library(knitr) 
+library(jpeg)
+library(grid)
+```
+
+## Introduction
+
+The analysis performed on the Sandbar Sharks in the shipwreck habitat aimed to characterize the shark's behavior across various times throughout the day including the area of focus when the green sawfish were being fed. The observations themselves were collected by me and the other summer interns while my direct observations were conducted on Fridays. By utilizing all the observations this expanded the dataset beyond just what I saw one day of the week, while also introducing limitations related to observer consistency, variation in how we conducted observations, and any differences in how we interpreted set behaviors. Despite these constraints, the dataset provides valuable information on how feeding the green sawfish may affect the sandbar sharks behaviors such as swim speed, habitat usage, and interactions with the other species in the habitat.
+
+### Goals
+
+The goal of this analysis is to evaluate how the sandbar shark SB3 (“Sandra Bullock”) behaves before, during, and after green sawfish feeding events which occurred on Mondays, Wednesdays, and Fridays. By combining my Friday observations with additional observations collected by other interns, this project aims to quantify SB3’s activity levels, movement patterns, and behavioral frequencies across feeding phases. These metrics are then compared to the three other sandbar sharks in the habitat to determine whether SB3 exhibits distinct behavioral patterns or responses to feedings relative to the other sandbar sharks.
+
+### Conducting an Observation
+
+The observations were conducted by using an app called ZooMonitor with an iPad issued by the aquarium. On the days I was in the building, I aimed to conduct a total of five observations; 2 before feedings, 1 during, and 2 afterwards. Each observation session lasted 15 minutes, during this time we record their behaviors in 30 second intervals. For each observation we observed swim speed, swim depth, behaviors, and mark the sharks location on a map of the habitat.
+
+The app is fairly simple with 4 main components that also tracks the individual being observed and the intern doing the observation:
+
+-   Swim speed
+    -   Normal
+    -   Slow
+    -   Fast
+    -   Erratic
+-   Swim Depth
+    -   Top
+    -   Middle
+    -   Bottom
+-   Behaviors
+    -   Ethogram
+-   Location
+    -   Map of the habitat where we can pinpoint their location
+
+### Ethogram
+
+An ethogram was given to us to use for observations which have a set list of behaviors along with definitions for each. This is beneficial because it makes it easier for consistency across observers, this ensures that we can compare observations between observers.
+
+-   Eating
+    -   Individual is taking in food items
+-   Gaping
+    -   Individual opens mouth for an extended period of time
+-   Yawning
+    -   Individual stretches mouth open and closes promptly
+-   Rolling
+    -   Individual turns upside down, then promptly rights itself
+-   Follow Same Species
+    -   Swims with or chases an individual/group of the same species
+-   Follow Different Species
+    -   Swims with or chases an individual/group of a different species
+-   Neutral Contact with Same Species
+    -   Interacts with another individual of the same species in a non-aggressive manner
+-   Neutral Contact with Different Species
+    -   Interacts with another individual of a different species in a non-aggressive manner
+-   Contact with Inanimate
+    -   Interacts with an inanimate object (enrichment or habitat furniture) in a non-aggressive manner
+-   Social Territorial
+    -   Displays aggressive behavior towards other individuals
+-   Mating
+    -   Displays species specific mating behaviors
+-   Other social
+    -   Interacts with other individuals socially if not described by other categories
+-   Not visible
+-   Repetitive Swimming
+
+### Habitat
+
+All of the observations were done at the Shipwreck Habitat which is 325,000 gallons with various species:
+
+-   Sandbar Sharks
+-   Zebra Sharks
+-   Sand tiger Sharks
+-   Green Sawfish
+-   Green Sea Turtles
+-   Barracuda
+-   Blacktip Reef Sharks
+-   Various reef fish
+
+![Shipwreck Habitat](IMG_0030.jpg)
+
+## Data
+
+The observations are from the start of June through the last week of July with a total of 38 columns and 4,217 observations.
+
+The columns that will help in our analysis are:
+
+-   SessionID
+-   Date
+-   Time
+-   Year
+-   Month
+-   Hour
+-   Notes
+    -   Details such as enrichment in habitat, guest presence, shark cages, etc.
+-   Focal Name (Renamed to SharkID)
+    -   Who is being observed
+-   Interval Channel 1 Value (Renamed to Speed)
+-   Interval Channel 2 Value (Renamed to Depth)
+-   Interval Channel 3 Value (Renamed to Behavior)
+-   Space Use Coordinate X (Renamed to X)
+-   Space Use Coordinate Y (Renamed to Y)
+-   Question: Observer_146 (Renamed to Observer)
+    -   Who conducted the observation
+
+### Cleaning Data
+
+Before the analysis, the raw data only had to undergo minor changes such as column selection, changing data types, and renaming/adding columns. A majority of the columns were stored as characters but the only ones that needed to be changed were Date and Time in order to improve our analysis. A number of the raw columns had to undergo name changes due to there being multiple words that had spacings, or the column name didn't fit the values such as Interval Channel 1 Value being named to Speed for example.
+
+Finally, there were two columns added which were key to the analysis. One of the those columns are DayOfWeek which is just the day of the week that the observation took place which helped in classifying observations based on feeding events. The second column is Feeding which utilizes DayOfWeek by focusing on days that the green sawfish were fed and the Time an observation took place. This column then categorizes an observation as Before, During, After, or NA (observations done on non-feeding days).
+
+```{r}
+#| label: reading data 
+#| echo: FALSE
+
+sb <- read_excel("sb_raw.xlsx")
+
+```
+
+```{r}
+#| label: Select Columns 
+#| echo: FALSE
+
+sandbar <- sb |> 
+  select(
+    SessionID, 
+    Date, 
+    Time, 
+    Year, 
+    Month, 
+    Hour, 
+    Notes, 
+    `Focal Name`, 
+    `Interval Channel 1 Value`,
+    `Interval Channel 2 Value`, 
+    `Interval Channel 3 Value`, 
+    `Space Use Coordinate X`, 
+    `Space Use Coordinate Y`, 
+    `Question: Observer_146`
+  ) |> 
+  rename(
+    Speed = `Interval Channel 1 Value`, 
+    Depth = `Interval Channel 2 Value`, 
+    Behavior = `Interval Channel 3 Value`, 
+    Observer = `Question: Observer_146`, 
+    SharkID = `Focal Name`, 
+    X = `Space Use Coordinate X`, 
+    Y = `Space Use Coordinate Y`
+  ) |> 
+  mutate(
+    Date = as.Date(Date), 
+    Time = hms(Time), 
+    DayOfWeek = wday(Date, label = TRUE, abbr = FALSE), 
+    Feeding = case_when(
+      DayOfWeek %in% c("Monday", "Wednesday", "Friday") & Time < hms("10:30:00") ~ "Before", 
+      DayOfWeek %in% c("Monday", "Wednesday", "Friday") & Time >= hms("10:30:00") & 
+        Time < hms("12:00:00") ~ "During", 
+      DayOfWeek %in% c("Monday", "Wednesday", "Friday") & Time >= hms("12:00:00") ~ "After", 
+      TRUE ~ NA_character_
+    ), 
+    Depth = case_when(
+      Depth == "Swimming at Top of Column"    ~ "Top of Column",
+      Depth == "Swimming in Middle Column"    ~ "Middle Column",
+      Depth == "Swimming in Bottom of Column" ~ "Bottom of Column",
+      TRUE ~ Depth
+    ), 
+    Y = max(Y, na.rm = TRUE) - Y
+
+  )
+
+```
+
+## Exploratory Analysis
+
+The purpose of our exploratory analysis is to help provide some insight on the structure, and any patterns we come across in the sandbar observation data set. Due to the nature of the data set of every 30 second interval being stored as an observation, the EDA focuses on summarizing by unique SessionID and by individual Shark to help establish trends for later use in the analysis.
+
+This portion of the analysis aims to:
+
+-   Quantify total unique sessions across the summer
+-   See observation distribution by month
+-   Summarize total observations for each shark (SB1-SB4)
+-   Evaluate speed and depth patterns during feeding phases
+-   Identify behaviors and count how each occurs
+
+### Session Counts
+
+In total we are able to see that there are a total of 102 unique observations done over the summer. There is a pretty even split between observations with June having 54 and July at 48 from Table 1.
+
+```{r}
+#| label: Observation summaries
+#| echo: FALSE
+
+n_sessions <- sandbar |> 
+  summarize(total_sessions = n_distinct(SessionID))
+
+obs_by_month <- sandbar |>
+  mutate(Month = format(Date, "%Y-%m")) |>
+  group_by(Month) |>
+  summarise(total_observations = n_distinct(SessionID))
+
+obs_by_month <- obs_by_month |>
+  bind_rows(
+    tibble(
+      Month = "Total",
+      total_observations = sum(obs_by_month$total_observations, na.rm = TRUE)
+    )
+  )
+
+```
+
+```{r}
+#| label: observations by month table 
+#| echo: FALSE
+#| warning: FALSE
+#| message: FALSE
+
+kable(obs_by_month, caption = "Unique Observation Sessions by Month")
+
+```
+
+### Shark Observation Distribution
+
+Most of the analysis and observations were focused around SB3 or "Sandra Bullock" hence why we see that she has the most amount of observations done on her while the other three have near half as many. Moving forward one of the ways that we can get our baseline of comparing SB3 behavior to the others is by grouping the other three individuals as one and see how they differentiate.
+
+```{r}
+#| label: shark observation districtiuon 
+#| echo: FALSE 
+
+obs_by_shark <- sandbar |>
+  group_by(SharkID) |>
+  summarise(total_observations = n_distinct(SessionID)) 
+
+ggplot(data = obs_by_shark, aes(x = SharkID, 
+                                y = total_observations, 
+                                fill = SharkID)) + 
+  geom_bar(stat = "identity") + 
+  labs(
+    title = "Shark Observation Distribution", 
+    y = "Count"
+  ) + 
+  theme_bw()
+
+
+```
+
+### Swim Speed and Depth Based on Feeding
+
+```{r}
+#| label: speed summary 
+#| echo: FALSE 
+#| message: FALSE
+
+speed_summary <- sandbar |> 
+  group_by(Feeding, Speed) |> 
+  summarize(count = n()) |> 
+  arrange(Feeding, desc(count)) 
+
+```
+
+```{r}
+#| label: Depth by feeding phase 
+#| echo: FALSE
+#| message: FALSE
+
+depth_summary <- sandbar |> 
+  group_by(Feeding, Depth) |> 
+  summarize(count = n()) |> 
+  arrange(Feeding, desc(count)) 
+
+```
+
+```{r}
+#| label: swim proportion 
+#| echo: FALSE
+#| message: FALSE
+
+speed_prop <- sandbar |>
+  group_by(Feeding, Speed) |>
+  summarise(count = n()) |>
+  group_by(Feeding) |>
+  mutate(prop = count / sum(count))
+
+```
+
+Speed appears to not really change when grouping them by Feeding Phase and the majority of the time the sharks continue to swim at their normal speed. There is a clear difference in the amount of observations where the sharks are swimming normally compared to other three speeds (Slow, Fast, and Erratic). Based on the plot, the second most common speed the sharks were observed swimming at was slow. Meanwhile speeds such as Fast, Erratic, and NA were barely observed.
+
+```{r}
+#| label: swim proportion graphs 
+#| echo: FALSE
+
+ggplot(speed_summary, aes(x = count, 
+                          y = reorder(Speed, count), 
+                          color = Speed)) +
+  geom_point() +
+  facet_wrap(~ Feeding) + 
+  labs(
+    title = "Ranked Speed Behaviors by Feeding Phase"
+    ) + 
+  theme_bw() 
+
+```
+
+When plotting Depth it is apparent that the Sandbar Sharks prefer to swim at either the top of the column or the middle most of time. There are times where they are observed swimming in the middle of the column more than the top especially after a feeding event. During a feeding event we are able to see that the Sharks are seen being at the Top, Middle, and Bottom almost evenly. Furthermore, it is important to note that there are the least amount of observations during a feeding event compared to the other three.
+
+```{r}
+#| label: swim depth graphs 
+#| echo: FALSE
+
+ggplot(depth_summary, aes(x = count, 
+                          y = reorder(Depth, count), 
+                          color = Depth)) +
+  geom_point() +
+  facet_wrap(~ Feeding) +
+  labs(
+    title = "Ranked Depth of Sharks by Feeding Phase"
+    ) + 
+  theme_bw() 
+
+```
+
+### Habitat Usuage
+
+```{r}
+#| label: habitat image for graphs 
+#| echo: FALSE 
+
+exhibit_img <- readJPEG("IMG_0030.jpg")
+exhibit_grob <- rasterGrob(exhibit_img, width = unit(1, "npc"), height = unit(1, "npc"))
+
+```
+
+Before grouping by Feeding Phase it is important get an understanding of how all the sharks use their habitat without any insights on whether food is present or not. The habitat has a massive viewing panel that stretches the whole length of the Shark Cave which is actually below the floor with three circular viewing panels where guests can look below them. Here the plot is showing us that all four of the sandbar sharks tend to swim primarily along this panel and continue their path along the wall to the back of the exhibit staying in section 4. Although it is faint, the sharks due tend to travel in the middle of the habitat but it is clear that they prefer the wall.
+
+```{r}
+#| label: Shark Location Heatmap
+#| echo: FALSE
+#| warning: FALSE
+
+ggplot(sandbar, aes(x = X, y = Y)) +
+  annotation_custom(
+    exhibit_grob,
+    xmin = min(sandbar$X, na.rm = TRUE),
+    xmax = max(sandbar$X, na.rm = TRUE),
+    ymin = min(sandbar$Y, na.rm = TRUE),
+    ymax = max(sandbar$Y, na.rm = TRUE)
+  ) +
+  stat_density_2d(
+    aes(fill = ..level.., alpha = ..level..),
+    geom = "polygon",
+    contour = TRUE
+  ) +
+  scale_alpha(range = c(0.15, 0.6), guide = "none") +
+  scale_fill_viridis_c(option = "plasma", begin = 0.2, end = 1) +
+  coord_equal() +
+  labs(
+    title = "Habitat Usage for All Sandbar Sharks"
+  ) + 
+  theme_bw()
+
+
+```
+
+### Behavior Counts
+
+```{r}
+#| label: Behavior Chart 
+#| echo: FALSE
+
+behavior_counts <- sandbar |>
+  group_by(Behavior) |>
+  summarise(count = n()) |>
+  arrange(desc(count))
+
+```
+
+The behavioral data set is dominated by NA behavior entries (3,297 observations). In this context, NA doesn't mean that the data is missing, rather that the sharks are displaying their normal swimming behavior. Among the non‑baseline behaviors, the most common categories involve low‑intensity interactions:
+
+-   Contact with Inanimate (323)
+-   Neutral Contact with Same Species (136)
+-   Neutral Contact with Different Species (118)
+-   Repetitive Swimming (98)
+
+These behaviors indicate that sharks frequently engage with their environment such as brushing against the glass, shark cages, or simply any structures in the habitat. The sharks occasionally interact with other species, but in a neutral, non-aggressive manner.
+
+Moderate‑frequency behaviors such as:
+
+-   Follow Same Species (65)
+-   Follow Different Species (24)
+-   Social Territorial (19)
+
+suggest occasional social structuring or mild territoriality. These behaviors occur infrequently enough to indicate that while social dynamics exist, they are not dominant features of daily activity.
+
+```{r}
+#| label: behavior table 
+#| echo: FALSE 
+
+kable(behavior_counts, caption = "Behaviors Observed")
+
+```
+
+## Model Building
+
+```{r}
+#| label: Modeling Data set 
+#| echo: FALSE 
+
+model_sb <- sandbar |>
+  mutate(
+    SharkGroup = ifelse(SharkID == "SB3", "SB3", "Other")
+  )
+
+```
+
+### Habitat Usage
+
+Across all feeding phases, SB3 shows a consistent preference for the front viewing panel, which appears as the densest and most frequently used location in the habitat. This could be due to access to visibility, movement pattern, or perhaps social interest in guest activity.
+
+-   Before Feeding Phase:
+
+SB3's movement is dominated by wall following behavior, especially along the boundaries of Section 4. The density maps show very limited used of the center of the habitat of section 4, indicating that she prefers structured edges and predictable routes when not stimulated by any feeding activity.
+
+-   During Feeding Phase:
+
+This feeding phase is where we see SB3's spatial behavior and habitat usage change dramatically. She frequently cuts through the middle of the habitat, creating a more broad density band that spans across the center part of the habitat. This reflects her response and interest in the feeding activity of the feeding of the green sawfish. The densest areas during this phase appear near the sawfish feeding zone and within the shark cave, suggesting that she is actively investigating and examining the feeding zone area.
+
+-   After Feeding Phase:
+
+After feeding, SB3 returns to similar swim patterns as seen in the before phase. She resumes more wall following patterns, with still the occasional movement thought the middle of the habitat but far less than during feeding. The front viewing panel again becomes the dominant hot spot, indicating that that is a baseline point in the habitat and frequent visiting location.
+
+-   NA Phase:
+
+On the non-feeding days the swim patterns reflect very similar patterns that are seen in the Before and After phases. SB3 still spends most of her time along the walls in Section 4, with the front viewing panel remaining the single densest location with some trips to the middle of the habitat.
+
+```{r}
+#| label: SB3 habitat usage heatmap
+#| echo: FALSE
+#| warning: FALSE
+#| message: FALSE
+
+model_sb3 <- model_sb |> filter(SharkID == "SB3")
+
+ggplot(model_sb3, aes(x = X, y = Y)) +
+  annotation_custom(
+    exhibit_grob,
+    xmin = min(model_sb3$X, na.rm = TRUE),
+    xmax = max(model_sb3$X, na.rm = TRUE),
+    ymin = min(model_sb3$Y, na.rm = TRUE),
+    ymax = max(model_sb3$Y, na.rm = TRUE)
+  ) +
+  stat_density_2d(
+    aes(fill = ..level.., alpha = ..level..),
+    geom = "polygon",
+    contour = TRUE
+  ) +
+  scale_alpha(range = c(0.15, 0.6), guide = "none") +
+  scale_fill_viridis_c(option = "magma", begin = 0.2, end = 1) +
+  coord_equal() +
+  facet_wrap(~ Feeding) +
+  labs(
+    title = "SB3 Habitat Usage by Feeding Phase"
+  ) + 
+  theme_bw()
+
+```
+
+Across all phases, the other three sharks show a strong and persistent hotspot at the front viewing panel, indicating that for all the sandbar sharks this location is an anchor point for all their baseline movement.
+
+-   Before Feeding Phase:
+
+The densest areas are the front viewing panel and the wall directly behind it near the back of Section 4. There is also some exploration into Section 2, in both SB3's case and the other three sharks show slight interest in this section but prefer to stay in Section 4. This pattern shows that, like SB3, the sharks prefer structured edges and predictable routes before feeding, with limited central habitat movement.
+
+-   After Feeding Phase:
+
+After feeding, the front viewing panel remains the strongest hotspot. However, the sharks shift their secondary density toward the left hand side of Section 4, which is notably opposite the green sawfish feeding zone located on the front right side of Section 4.
+
+This suggests a post feeding redistribution away from the feeding stimulus area. The sharks appear to settle and prefer the far left side of Section 4 rather remaining near the feeding zone. Unlike SB3 who still cuts through the middle of the habitat after a feeding event, the other three sharks return back to sticking to swimming along the walls.
+
+-   NA Feeding Phase
+
+During the non-feeding days the sharks again show a strong hotspot at the front viewing panel, and again another dense use of the back wall in Section 4. This indicates that their baseline spatial pattern is stable and consistent by primarily cruising along the perimeter cruising in Section 4. The sharks show some interest with exploration and swimming in Section 2. This phase closely resembles the Before Phase reinforcing that feeding events are the primary driver of spatial redistribution.
+
+```{r}
+#| label: Other habitat usage heatmap
+#| echo: FALSE
+#| warning: FALSE
+
+model_other <- model_sb |> filter(SharkGroup == "Other")
+
+ggplot(model_other, aes(x = X, y = Y)) +
+  annotation_custom(
+    exhibit_grob,
+    xmin = min(model_other$X, na.rm = TRUE),
+    xmax = max(model_other$X, na.rm = TRUE),
+    ymin = min(model_other$Y, na.rm = TRUE),
+    ymax = max(model_other$Y, na.rm = TRUE)
+  ) +
+  stat_density_2d(
+    aes(fill = ..level.., alpha = ..level..),
+    geom = "polygon",
+    contour = TRUE
+  ) +
+  scale_alpha(range = c(0.15, 0.6), guide = "none") +
+  scale_fill_viridis_c(option = "mako", begin = 0.2, end = 1) +
+  coord_equal() +
+  facet_wrap(~ Feeding) +
+  labs(
+    title = "Other Sandbar Habitat Usage by Feeding Phase"
+  ) + 
+  theme_bw()
+
+```
+
+### Swim Speed Comparison
+
+```{r}
+#| label: Behavioral comps
+#| echo: FALSE 
+#| message: FALSE
+
+
+speed_summary <- model_sb |>
+  group_by(SharkGroup, Speed) |>
+  summarise(count = n()) |>
+  group_by(SharkGroup) |>
+  mutate(prop = count / sum(count))
+
+depth_summary <- model_sb |>
+  group_by(SharkGroup, Depth) |>
+  summarise(count = n()) |>
+  group_by(SharkGroup) |>
+  mutate(prop = count / sum(count))
+
+feeding_speed <- model_sb |>
+  group_by(SharkGroup, Feeding, Speed) |>
+  summarise(count = n()) |>
+  group_by(SharkGroup, Feeding) |>
+  mutate(prop = count / sum(count))
+
+feeding_depth <- model_sb |>
+  group_by(SharkGroup, Feeding, Depth) |>
+  summarise(count = n()) |>
+  group_by(SharkGroup, Feeding) |>
+  mutate(prop = count / sum(count))
+
+```
+
+SB3 and the three Other sandbar sharks show remarkably similar proportional swimming speed profiles. In every phase, normal swimming is the dominant speed category for both SB3 and other Sandbar Sharks across all phases accounting for roughly 70-90% of all observations in both groups.
+
+#### Before Feeding Phase
+
+In both cases we are able to see that there are nearly indentical swim patterns between both SB3 and the other individuals
+
+-   Normal swimming is the dominant behavior (SB3 ≈ 82%, Others ≈ 87%).
+
+-   Slow swimming is the second most common (SB3 ≈ 13%, Others ≈ 7%).
+
+-   Fast swimming is relatively low (SB3 ≈ 4%, Others ≈ 5%).
+
+#### During Feeding Phase:
+
+During feeding events SB3 shows notable increase in fast swimming compared to others 17% vs 11%. SB3 also shows slightly less slow swimming than the Others during feeding, indicating a shift toward higher activity. Normal swimming remains dominant for both groups (SB3 ≈ 71%, Others ≈ 79%).
+
+This pattern suggests that SB3 is more reactive to feeding stimuli, engaging in more rapid movement across the habitat, consistent with the spatial density observations showing SB3 cutting through the middle more frequently during feeding.
+
+#### After Feeding Phase:
+
+After feeding, both groups return to a calmer pattern dominated by normal swimming:
+
+-   SB3 normal: ≈ 76%
+
+-   Others normal: ≈ 76%
+
+However, SB3 shows more slow swimming (≈ 19%) compared to the Others (≈ 12%), indicating a slight decrease in activity after feeding. Fast swimming remains low for both groups.
+
+#### NA Phase:
+
+On non‑feeding days, both groups again show nearly identical patterns:
+
+-   Normal swimming dominates (SB3 ≈ 89%, Others ≈ 86%).
+
+-   Slow and fast swimming occur at similar low proportions.
+
+-   Erratic swimming is extremely rare for both groups.
+
+```{r}
+#| label: Feeding speed comp 
+#| echo: FALSE 
+
+
+ggplot(feeding_speed, aes(x = Speed, y = prop, fill = Speed)) +
+  geom_col() +
+  facet_grid(Feeding ~ SharkGroup) +
+  labs(
+    title = "Speed Behavior by Feeding Phase: SB3 vs Other Sandbar Sharks",
+    x = "Speed Category",
+    y = "Proportion"
+  ) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+
+```
+
+### Depth Comparison
+
+In regards to depth, SB3 and the Other sandbar sharks show clear differences in how they use the water column, with the Other sharks consistently favoring the Top Column while SB3 distributes her depth use more evenly.
+
+Before feeding, the Other sharks spend about 58% of their time near the surface, compared to SB3’s 47%, who divides her time almost equally between the top (47%) and middle (45%) depths and uses the bottom more frequently (7% vs. 3%).
+
+During feeding, this contrast becomes especially pronounced: the Other sharks remain strongly surface‑oriented (≈70% in the top column), while SB3 shifts dramatically downward, spending about 45% of her time at the bottom and only 28% at the surface as she moves toward the feeding zone.
+
+After feeding, the Other sharks return to their typical pattern (51% top, 40% middle), whereas SB3 remains more middle column oriented (57% middle, 33% top). On non‑feeding days, the Other sharks again show strong surface use (≈67% top), while SB3 continues to use all three depth zones more evenly, with 39% top, 33% middle, and 23% bottom.
+
+Overall, SB3 demonstrates greater vertical flexibility and stronger depth‑related responses to feeding events, while the Other sharks maintain a stable, surface swimming pattern regardless of feeding phase.
+
+```{r}
+#| label: Feedind Depth Comp 
+#| echo: FALSE
+
+ggplot(feeding_depth, aes(x = Depth, y = prop, fill = Depth)) +
+  geom_col() +
+  facet_grid(Feeding ~ SharkGroup) +
+  labs(
+    title = "Depth by Feeding Phase: SB3 vs Other Sharks",
+    x = "Depth Category",
+    y = "Proportion"
+  ) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+
+```
+
+### Model
+
+In this analysis we are aiming to answer, Does SB3 use the water column differently than the other sandbar sharks, and does feeding phase change that?
+
+The Depth model is a way to compare how often each shark is found in the top, middle, or bottom of the habitat and to see whether SB3 behaves differently from the other sandbar sharks across feeding phases. We used a multinomial model because depth has three possible categories, and this type of model is designed specifically for situations where an animal can be in one of several distinct states, It lets us test whether the differences we see in the graphs are statistically meaningful. In simple terms, the model shows that SB3 is much more likely to use the bottom of the habitat - especially during feeding - while the other sharks consistently stay near the surface, confirming that SB3's vertical movement patterns are genuinely different.
+
+Located in the output below, the multinomial logistic regression models Middle and Top Column depth use relative to the Bottom Column which is utilized as the reference category. The coefficients show how SharkGroup (SB3 vs Other) and Feeding Phase shift the odds of being in each depth zone.
+
+By looking at the effect of SharkGroup, SB3 has negative coefficients for both Middle Column (-1.01) adn Top Column (-1.65). This means that SB3 is less likely than the Other Sandbar Sharks to be in the middle or top of the water column. Furthermore, SB3 is more likely to be at the bottom compared to the others. This matches what we saw in earlier parts of the analysis where SB3 was shown to spend more time at the bottom especially during a feeding up to 45%.
+
+Before feeding, sharks regardless of groups are slightly more likely to be in the middle (0.095) and the top (0.482) compared to the bottom. Here this aligns with the depth usage proportions that were visualized earlier in the analysis, where both SB3 and the Others spend more time in the top column before feeding.
+
+During feeding, sharks are much less likely to be in the middle (-1.98) or top (-1.35) compared to the bottom. Due to her heavy use of the Bottom of the habitat during feeding, this effect is driven almost entirely by SB3. Meanwhile, the Other sharks remain mostly at the top, but the model capture the overall shift toward bottom use because SB3's behavior is so strong.
+
+The model's AIC (4047) and the convergence indicate a stable fit, and the coefficients provide clear evidence that SB3's depth behavior is statistically distinct from the Other Sharks, especially during feeding events.
+
+```{r}
+#| label: model 
+#| echo: FALSE
+
+nnet::multinom(Depth ~ SharkGroup + Feeding, data = model_sb)  
+
+```
+
+## Conclusion
+
+This analysis shows that SB3's behavior is meaningfully distinct from the other sandbar sharks across habitat use, swim speed, and depth. While all sharks favored the front viewing panel and swimming at their normal speeds across phases, SB3 displayed greater flexibility and stronger responses to feeding events. She moved through the center of the habitat more often, swam proportionally faster during feeding, and used the bottom of the water far more frequently. In constrast, the other sharks showed a consistent and stable surface orientated pattern regardless of feeding phase.
+
+The multinomial depth model confirmed these difference statistically, showing that SB3 was significantly more likely to occupy the bottom compared to the others, and that feeding phase strongly predicted vertical movement. Overall, SB3's behavior shows a shark that is more exploratory, more response to feeding stimuli of the green sawfish, while the other sharks are more predictable. These feedings provide a clear behavioral profile for SB3 and can help with any future monitoring of her or any other individual for variation within the sandbar shark group.
